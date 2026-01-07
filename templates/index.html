@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart ATS Scanner</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #4F46E5;
+            --bg: #F3F4F6;
+            --card-bg: #ffffff;
+            --text-main: #1F2937;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            background: var(--card-bg);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+        }
+
+        h1 { text-align: center; color: var(--primary); margin-bottom: 30px; }
+
+        .input-group { margin-bottom: 20px; }
+        
+        label { display: block; font-weight: 600; margin-bottom: 8px; }
+        
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 15px;
+            border: 2px solid #E5E7EB;
+            border-radius: 10px;
+            font-family: inherit;
+            resize: vertical;
+        }
+
+        /* File Upload Styling */
+        .file-upload {
+            border: 2px dashed #4F46E5;
+            padding: 30px;
+            text-align: center;
+            border-radius: 10px;
+            background: #EEF2FF;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .file-upload:hover { background: #E0E7FF; }
+        
+        button {
+            width: 100%;
+            padding: 15px;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+            margin-top: 10px;
+        }
+        button:hover { background-color: #4338CA; }
+        button:disabled { background-color: #9CA3AF; cursor: not-allowed; }
+
+        /* Results Section */
+        #results {
+            margin-top: 30px;
+            display: none; /* Hidden by default */
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        .score-card {
+            background: #EEF2FF;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .score-text { font-size: 3rem; font-weight: bold; color: var(--primary); }
+
+        .grid-results {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .box {
+            background: #F9FAFB;
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 5px solid var(--primary);
+        }
+        .box h3 { margin-top: 0; color: #4B5563; }
+
+        .tag {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 14px;
+            margin: 3px;
+        }
+        .tag-green { background: #D1FAE5; color: #065F46; }
+        .tag-red { background: #FEE2E2; color: #991B1B; }
+
+        /* Loader */
+        .loader {
+            display: none;
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🚀 Smart ATS Analyzer</h1>
+    
+    <div class="input-group">
+        <label>1. Job Description</label>
+        <textarea id="jd" placeholder="Paste the job description here..."></textarea>
+    </div>
+
+    <div class="input-group">
+        <label>2. Upload Resume (PDF)</label>
+        <div class="file-upload" onclick="document.getElementById('resumeFile').click()">
+            <p id="fileName">Click to upload resume</p>
+            <input type="file" id="resumeFile" accept=".pdf" style="display: none" onchange="updateFileName()">
+        </div>
+    </div>
+
+    <button onclick="analyzeATS()" id="analyzeBtn">Analyze Resume</button>
+
+    <div class="loader" id="loader">
+        <p>🤖 Analyzing Resume with Gemini AI... please wait...</p>
+    </div>
+
+    <div id="results">
+        <div class="score-card">
+            <p>Match Score</p>
+            <div class="score-text" id="score">0%</div>
+        </div>
+
+        <div class="box" style="margin-bottom: 20px;">
+            <h3>Summary</h3>
+            <p id="summary">Analysis goes here...</p>
+        </div>
+
+        <div class="grid-results">
+            <div class="box">
+                <h3>✅ Matching Skills</h3>
+                <div id="matchingSkills"></div>
+            </div>
+            <div class="box" style="border-left-color: #EF4444;">
+                <h3>⚠️ Missing Skills</h3>
+                <div id="missingSkills"></div>
+            </div>
+        </div>
+
+        <div class="box" style="margin-top: 20px; border-left-color: #F59E0B;">
+            <h3>💡 Improvement Suggestions</h3>
+            <ul id="suggestions" style="padding-left: 20px;"></ul>
+        </div>
+    </div>
+</div>
+
+<script>
+    function updateFileName() {
+        const fileInput = document.getElementById('resumeFile');
+        const fileNameDisplay = document.getElementById('fileName');
+        if (fileInput.files.length > 0) {
+            fileNameDisplay.innerText = "📄 " + fileInput.files[0].name;
+        }
+    }
+
+    async function analyzeATS() {
+        const jd = document.getElementById('jd').value;
+        const resumeInput = document.getElementById('resumeFile');
+        const btn = document.getElementById('analyzeBtn');
+        const loader = document.getElementById('loader');
+        const results = document.getElementById('results');
+
+        if (!jd || resumeInput.files.length === 0) {
+            alert("Please provide both a Job Description and a Resume PDF.");
+            return;
+        }
+
+        // UI Loading State
+        btn.disabled = true;
+        btn.innerText = "Processing...";
+        loader.style.display = "block";
+        results.style.display = "none";
+
+        const formData = new FormData();
+        formData.append('resume', resumeInput.files[0]);
+        formData.append('job_description', jd);
+
+        try {
+            const response = await fetch('/analyze', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+            
+            // --- DEBUGGING: Print the real response to console ---
+            console.log("Server Response:", data); 
+
+            // 1. Check for Server-Side Errors
+            if (data.error) {
+                alert("Server Error: " + data.error);
+                console.error("Server Error Details:", data.error);
+                return; // Stop execution here
+            }
+
+            // 2. Validate Data Structure (Prevent the "forEach" crash)
+            if (!data.match_percentage || !data.matching_skills) {
+                alert("The AI response was incomplete. Please try again.");
+                return;
+            }
+
+            // Populate Data
+            document.getElementById('score').innerText = data.match_percentage + "%";
+            document.getElementById('summary').innerText = data.summary_analysis;
+
+            // Matching Skills (Safe Check)
+            const matchContainer = document.getElementById('matchingSkills');
+            matchContainer.innerHTML = '';
+            if (data.matching_skills && Array.isArray(data.matching_skills)) {
+                data.matching_skills.forEach(skill => {
+                    matchContainer.innerHTML += `<span class="tag tag-green">${skill}</span>`;
+                });
+            }
+
+            // Missing Skills (Safe Check)
+            const missingContainer = document.getElementById('missingSkills');
+            missingContainer.innerHTML = '';
+            if (data.missing_skills && Array.isArray(data.missing_skills)) {
+                data.missing_skills.forEach(skill => {
+                    missingContainer.innerHTML += `<span class="tag tag-red">${skill}</span>`;
+                });
+            }
+
+            // Suggestions (Safe Check)
+            const suggestContainer = document.getElementById('suggestions');
+            suggestContainer.innerHTML = '';
+            if (data.improvement_suggestions && Array.isArray(data.improvement_suggestions)) {
+                data.improvement_suggestions.forEach(item => {
+                    suggestContainer.innerHTML += `<li>${item}</li>`;
+                });
+            }
+
+            loader.style.display = "none";
+            results.style.display = "block";
+
+        } catch (error) {
+            console.error("Network or Parsing Error:", error);
+            alert("An error occurred. Check the console for details.");
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Analyze Resume";
+            loader.style.display = "none";
+        }
+    }
+</script>
+
+</body>
+</html>
